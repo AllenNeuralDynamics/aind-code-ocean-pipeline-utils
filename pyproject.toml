@@ -21,6 +21,10 @@ dependencies = [
 [project.optional-dependencies]
 rich = ["rich>=13"]
 metadata = ["aind-data-schema>=2.7,<3"]
+diagnostics = [
+    "aind-diagnostics>=0.2.0,<1",
+    "rich>=13",
+]
 
 [project.urls]
 Repository = "https://github.com/AllenNeuralDynamics/aind-code-ocean-pipeline-utils/"
@@ -40,6 +44,7 @@ dev = [
     "aind-data-schema>=2.7,<3",
     "jsonschema>=4",
     "commitizen>=4.13.10",
+    "aind-diagnostics>=0.2.0,<1",
 ]
 jupyter = [{ include-group = "dev" }, "ipykernel", "pip"]
 
