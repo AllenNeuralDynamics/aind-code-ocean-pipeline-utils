@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -12,6 +12,10 @@ version = "0.9.0"
 source = { editable = "." }
 
 [package.optional-dependencies]
+diagnostics = [
+    { name = "aind-diagnostics" },
+    { name = "rich" },
+]
 metadata = [
     { name = "aind-data-schema" },
 ]
@@ -22,6 +26,7 @@ rich = [
 [package.dev-dependencies]
 dev = [
     { name = "aind-data-schema" },
+    { name = "aind-diagnostics" },
     { name = "codespell" },
     { name = "commitizen" },
     { name = "interrogate" },
@@ -34,6 +39,7 @@ dev = [
 ]
 jupyter = [
     { name = "aind-data-schema" },
+    { name = "aind-diagnostics" },
     { name = "codespell" },
     { name = "commitizen" },
     { name = "interrogate" },
@@ -53,13 +59,16 @@ types = [
 [package.metadata]
 requires-dist = [
     { name = "aind-data-schema", marker = "extra == 'metadata'", specifier = ">=2.7,<3" },
+    { name = "aind-diagnostics", marker = "extra == 'diagnostics'", specifier = ">=0.2.0,<1" },
+    { name = "rich", marker = "extra == 'diagnostics'", specifier = ">=13" },
     { name = "rich", marker = "extra == 'rich'", specifier = ">=13" },
 ]
-provides-extras = ["rich", "metadata"]
+provides-extras = ["rich", "metadata", "diagnostics"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "aind-data-schema", specifier = ">=2.7,<3" },
+    { name = "aind-diagnostics", specifier = ">=0.2.0,<1" },
     { name = "codespell" },
     { name = "commitizen", specifier = ">=4.13.10" },
     { name = "interrogate" },
@@ -72,6 +81,7 @@ dev = [
 ]
 jupyter = [
     { name = "aind-data-schema", specifier = ">=2.7,<3" },
+    { name = "aind-diagnostics", specifier = ">=0.2.0,<1" },
     { name = "codespell" },
     { name = "commitizen", specifier = ">=4.13.10" },
     { name = "interrogate" },
@@ -113,6 +123,19 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/2a/4f/9b3c124c7b43bc0318b247c933ad945d0613f3f6088290db3542bbdf97fa/aind_data_schema_models-5.7.3.tar.gz", hash = "sha256:d68db456c0ce0aafa9b7f4da2f2c0e0925c724d1a4f1a509ca43e3a5f945a92c", size = 342029, upload-time = "2026-06-04T03:59:01.784Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/45/1a/b4706006fb390d4e64e1df6e9137683aca082e754b79d91e488c756bbf59/aind_data_schema_models-5.7.3-py3-none-any.whl", hash = "sha256:cd7c1a311338aeecfc1463ac069ef34db67f15508be17daa47d6155a00f1cbe0", size = 310756, upload-time = "2026-06-04T03:59:00.492Z" },
+]
+
+[[package]]
+name = "aind-diagnostics"
+version = "0.2.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "pydantic" },
+    { name = "typing-extensions" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/1f/1a/553c9d89b28f748d73d4eb2f8a922eb08b20da8642306f1b3943f1b5130b/aind_diagnostics-0.2.0.tar.gz", hash = "sha256:eec029b8a866e6245d55bced2f1f39e33e26bc2d9c35b0e422ae69205a58cccb", size = 132576, upload-time = "2026-12-01T20:39:52.278Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/05/d4/2a4966259101a591f62caf2d3464c2ace97f4fe2682f68abd1cd3071801b/aind_diagnostics-0.2.0-py3-none-any.whl", hash = "sha256:8d944a3cfcd82e54195c0e4cb6b6204a923d803074361bc93367222796eef984", size = 8019, upload-time = "2026-12-01T20:39:51.269Z" },
 ]
 
 [[package]]
