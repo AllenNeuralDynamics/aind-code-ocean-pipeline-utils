@@ -326,3 +326,39 @@ required to preserve.
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+## Failure reports
+
+Install `aind-code-ocean-pipeline-utils[diagnostics]` to save structured failures
+at a capsule's process boundary. This extra adds `aind-diagnostics` and Rich;
+the core package remains free of runtime dependencies.
+
+```python
+from pathlib import Path
+from aind_code_ocean_pipeline_utils.failure_reporting import print_failure, save_failure
+
+try:
+    run_stage()
+except Exception as exc:
+    failure = save_failure(exc, Path("/results"), stage="ephys", unit="session__ProbeA")
+    print(f"FAILED: {failure['error']}")
+    print_failure(exc)
+    raise SystemExit(1) from None
+```
+
+This writes `failure.json`, `report.json`, and `traceback.txt` under
+`/results/diagnostics/ephys/unit-session__ProbeA/`. Every fan-out worker must
+supply its unit so Collect receives distinct paths. A stage without a unit
+uses `diagnostics/<stage>/run/`.
+
+Exceptions carrying a valid `diagnostic_report` preserve the producing library's
+explanation and evidence. Unexpected exceptions retain their cause chain and
+receive an execution diagnostic. The full traceback is always saved; Rich
+renders unexpected failures with bounded source context and without locals.
+Writes are atomic, and an IO failure does not replace the original exception.
+
+A domain library can supply `report_provider=callable` to enrich a known failure
+from saved artifacts. The callback receives the results root and returns a
+report dictionary or `None`. This is explicit: the runtime never imports a
+scientific library or assumes that discovery artifacts exist. Large facts stay
+in the full report when they exceed the small failure-header budget.

@@ -1,0 +1,104 @@
+import json
+
+import pytest
+from aind_diagnostics import Diagnostic, DiagnosticError, DiagnosticReport
+
+from aind_code_ocean_pipeline_utils.failure_reporting import (
+    diagnostic_path,
+    exception_report,
+    print_failure,
+    save_failure,
+)
+
+
+def report(**changes):
+    entry = Diagnostic(
+        code="test.missing",
+        message="The input is missing.",
+        expected="A readable input.",
+        observed={"available": []},
+        next_step="Check the input.",
+    )
+    return DiagnosticReport(diagnostics=(entry,), **changes)
+
+
+def test_expected_failure_keeps_report_and_full_traceback(tmp_path, capsys):
+    original = report(facts={"inputs_checked": 4})
+    try:
+        raise DiagnosticError(original)
+    except DiagnosticError as exc:
+        saved = save_failure(exc, tmp_path, "ephys", "session__ProbeA")
+        print_failure(exc)
+    assert json.loads((tmp_path / saved["diagnostic_report_file"]).read_text()) == original.to_dict()
+    assert "DiagnosticError" in (tmp_path / saved["traceback_file"]).read_text()
+    assert "saved in diagnostics" in capsys.readouterr().err
+
+
+def test_unexpected_error_preserves_underlying_cause_and_redacts(tmp_path, capsys):
+    try:
+        try:
+            raise PermissionError("AccessDenied https://host/object?token=secret")
+        except PermissionError as cause:
+            raise RuntimeError("Discovery failed") from cause
+    except RuntimeError as exc:
+        saved = save_failure(exc, tmp_path, "discover")
+        print_failure(exc)
+    assert saved["causes"][-1]["type"] == "PermissionError"
+    text = (tmp_path / saved["traceback_file"]).read_text()
+    assert "direct cause" in text
+    assert "AccessDenied" in text
+    assert "secret" not in text + capsys.readouterr().err + json.dumps(saved)
+
+
+def test_write_failure_does_not_mask_original(tmp_path, capsys):
+    path = tmp_path / "file"
+    path.write_text("occupied")
+    saved = save_failure(ValueError("original"), path, "test")
+    assert saved["error"] == "ValueError: original"
+    assert "Could not save diagnostics" in capsys.readouterr().err
+
+
+def test_namespace_prevents_collect_collisions_and_escape():
+    assert diagnostic_path("ephys", "a") != diagnostic_path("ephys", "b")
+    assert ".." not in diagnostic_path("ephys", "../../escape").parts
+    for stage in ("", ".", ".."):
+        with pytest.raises(ValueError):
+            diagnostic_path(stage)
+
+
+def test_enrichment_is_explicit_and_best_effort(tmp_path):
+    original, enriched = report(), report(facts={"progress": 4})
+    saved = save_failure(DiagnosticError(original), tmp_path, "test", report_provider=lambda _root: enriched.to_dict())
+    assert saved["diagnostic_summary"]["facts"] == {"progress": 4}
+
+    def invalid(_root):
+        raise ValueError("malformed saved evidence")
+
+    saved = save_failure(DiagnosticError(original), tmp_path, "test", report_provider=invalid)
+    assert saved["diagnostic_summary"]["facts"] == {}
+
+
+def test_bad_attached_report_does_not_hide_original_or_cause(tmp_path):
+    cause = DiagnosticError(report())
+    exc = RuntimeError("outer")
+    exc.__cause__ = cause
+    exc.diagnostic_report = {"schema_version": "bad"}
+    assert exception_report(exc) == cause.diagnostic_report
+
+
+def test_large_facts_keep_small_header_and_full_evidence(tmp_path):
+    original = report(facts={"large": "x" * 100000})
+    saved = save_failure(DiagnosticError(original), tmp_path, "test")
+    folder = tmp_path / diagnostic_path("test")
+    assert (folder / "failure.json").stat().st_size < 65536
+    assert json.loads((folder / "report.json").read_text())["facts"] == original.facts
+    assert saved["diagnostic_summary"]["facts"] == {}
+
+
+def test_escaped_unicode_also_fits_header_budget(tmp_path):
+    original = report(summary="\U0001f600" * 16000)
+    saved = save_failure(DiagnosticError(original), tmp_path, "test")
+    folder = tmp_path / diagnostic_path("test")
+    assert (folder / "failure.json").stat().st_size < 65536
+    assert json.loads((folder / "report.json").read_text())["summary"] == original.summary
+    assert saved["diagnostic_summary"]["summary"]
