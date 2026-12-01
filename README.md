@@ -330,7 +330,7 @@ MIT; see [LICENSE](LICENSE).
 ## Failure reports
 
 Install `aind-code-ocean-pipeline-utils[diagnostics]` to save structured failures
-at a capsule's process boundary. This extra adds `aind-diagnostics` and Rich;
+at a capsule's process boundary. This extra adds `aind-diagnostics>=0.2.0` and Rich;
 the core package remains free of runtime dependencies.
 
 Reporting loads its optional dependencies on use; importing the module is safe
