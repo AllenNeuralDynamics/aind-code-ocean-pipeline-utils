@@ -333,6 +333,9 @@ Install `aind-code-ocean-pipeline-utils[diagnostics]` to save structured failure
 at a capsule's process boundary. This extra adds `aind-diagnostics` and Rich;
 the core package remains free of runtime dependencies.
 
+Reporting loads its optional dependencies on use; importing the module is safe
+with the core package alone.
+
 ```python
 from pathlib import Path
 from aind_code_ocean_pipeline_utils.failure_reporting import print_failure, save_failure

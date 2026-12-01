@@ -11,13 +11,13 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
 
-from aind_diagnostics import Diagnostic, DiagnosticReport, safe_value, validate_report
-
 from .io import atomic_json_write, atomic_write_text
 
 
 def exception_report(exc: BaseException) -> dict[str, Any] | None:
     """Find structured diagnoses without interpreting exception messages."""
+    from aind_diagnostics import validate_report
+
     seen = set()
     current: BaseException | None = exc
     while current is not None and id(current) not in seen:
@@ -36,6 +36,8 @@ def exception_report(exc: BaseException) -> dict[str, Any] | None:
 
 def safe_text(text: str) -> str:
     """Remove URL query credentials from diagnostics."""
+    from aind_diagnostics import safe_value
+
     return cast(str, safe_value(text))
 
 
@@ -73,6 +75,8 @@ def save_failure(
     report_provider: Callable[[Path], dict[str, Any] | None] | None = None,
 ) -> dict[str, Any]:
     """Save the full traceback without masking the original exception on IO failure."""
+    from aind_diagnostics import validate_report
+
     folder = diagnostic_path(stage, unit)
     chain = exception_chain(exc)
     failure: dict[str, Any] = {
@@ -153,6 +157,8 @@ def print_failure(exc: BaseException) -> None:
 
 def unexpected_report(stage: str, unit: str | None, chain: list[dict[str, str]]) -> dict[str, Any]:
     """Retain the underlying exception without assigning blame to input or code."""
+    from aind_diagnostics import Diagnostic, DiagnosticReport
+
     cause = chain[-1]
     message = f"An unexpected error stopped the {stage} stage."
     action = "Open the worker's traceback and share its link with the pipeline maintainers."
