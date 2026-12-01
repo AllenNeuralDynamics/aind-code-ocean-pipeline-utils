@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = ">=3.11"
 resolution-markers = [
     "python_full_version >= '3.15'",
@@ -59,7 +59,7 @@ types = [
 [package.metadata]
 requires-dist = [
     { name = "aind-data-schema", marker = "extra == 'metadata'", specifier = ">=2.7,<3" },
-    { name = "aind-diagnostics", marker = "extra == 'diagnostics'", specifier = ">=0.2.0,<1" },
+    { name = "aind-diagnostics", marker = "extra == 'diagnostics'", specifier = ">=0.2.0" },
     { name = "rich", marker = "extra == 'diagnostics'", specifier = ">=13" },
     { name = "rich", marker = "extra == 'rich'", specifier = ">=13" },
 ]
@@ -68,7 +68,7 @@ provides-extras = ["rich", "metadata", "diagnostics"]
 [package.metadata.requires-dev]
 dev = [
     { name = "aind-data-schema", specifier = ">=2.7,<3" },
-    { name = "aind-diagnostics", specifier = ">=0.2.0,<1" },
+    { name = "aind-diagnostics", specifier = ">=0.2.0" },
     { name = "codespell" },
     { name = "commitizen", specifier = ">=4.13.10" },
     { name = "interrogate" },
@@ -81,7 +81,7 @@ dev = [
 ]
 jupyter = [
     { name = "aind-data-schema", specifier = ">=2.7,<3" },
-    { name = "aind-diagnostics", specifier = ">=0.2.0,<1" },
+    { name = "aind-diagnostics", specifier = ">=0.2.0" },
     { name = "codespell" },
     { name = "commitizen", specifier = ">=4.13.10" },
     { name = "interrogate" },
