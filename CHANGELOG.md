@@ -22,6 +22,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **io**: add retry_on_oserror and atomic writes
 - **process**: add graceful shutdown module
 
+## v0.11.1 (2026-12-02)
+
+### Fix
+
+- preserve underlying errors in exception groups
+
 ## v0.11.0 (2026-12-02)
 
 ### Feat
