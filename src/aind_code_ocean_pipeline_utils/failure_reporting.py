@@ -33,7 +33,7 @@ def _exception_branches(exc: BaseException) -> Iterator[list[BaseException]]:
             yield branch
 
 
-def exception_report(exc: BaseException) -> dict[str, Any] | None:
+def exception_report(exc: BaseException, *, classify_files: bool = True) -> dict[str, Any] | None:
     """Retain structured diagnoses from every concurrent failure, including unknown siblings."""
     from aind_diagnostics import DiagnosticReport, file_diagnostic, validate_report
 
@@ -53,7 +53,7 @@ def exception_report(exc: BaseException) -> dict[str, Any] | None:
                 pass
         else:
             error = branch[-1]
-            diagnostic = file_diagnostic(error) if isinstance(error, Exception) else None
+            diagnostic = file_diagnostic(error) if classify_files and isinstance(error, Exception) else None
             if diagnostic is not None:
                 reports.append(DiagnosticReport(diagnostics=(diagnostic,)).to_dict())
             else:
@@ -169,7 +169,7 @@ def save_failure(
 
 def print_failure(exc: BaseException) -> None:
     """Render once, wrapping source with bounded context and no local variables."""
-    if exception_report(exc) is not None:
+    if exception_report(exc, classify_files=False) is not None:
         print(
             "Validation evidence and the full traceback are saved in diagnostics.",
             file=sys.stderr,
