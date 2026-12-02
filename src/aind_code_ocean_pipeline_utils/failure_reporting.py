@@ -6,7 +6,7 @@ import io
 import json
 import sys
 import traceback
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any, cast
 from urllib.parse import quote
@@ -14,24 +14,60 @@ from urllib.parse import quote
 from .io import atomic_json_write, atomic_write_text
 
 
+def _exception_branches(exc: BaseException) -> Iterator[list[BaseException]]:
+    """Visit every group branch, honoring explicit causes and context suppression."""
+    pending: list[tuple[BaseException, list[BaseException]]] = [(exc, [])]
+    while pending:
+        current, parents = pending.pop()
+        if any(current is parent for parent in parents):
+            yield parents
+            continue
+        branch = [*parents, current]
+        cause = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+        children = list(current.exceptions) if isinstance(current, BaseExceptionGroup) else []
+        if cause is not None:
+            children.append(cause)
+        if children:
+            pending.extend((child, branch) for child in reversed(children))
+        else:
+            yield branch
+
+
 def exception_report(exc: BaseException) -> dict[str, Any] | None:
-    """Find structured diagnoses without interpreting exception messages."""
+    """Retain structured diagnoses from every concurrent failure, including unknown siblings."""
     from aind_diagnostics import validate_report
 
-    seen = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        report = getattr(current, "diagnostic_report", None)
-        if report is not None:
+    reports = []
+    unknown = []
+    for branch in _exception_branches(exc):
+        for current in branch:
+            report = getattr(current, "diagnostic_report", None)
+            if report is None:
+                continue
             try:
                 checked = validate_report(report)
                 if checked["diagnostics"] or checked["summary"]:
-                    return checked
+                    reports.append(checked)
+                    break
             except (ValueError, TypeError, KeyError, RecursionError):
                 pass
-        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
-    return None
+        else:
+            unknown.append(branch[-1])
+    if not reports:
+        return None
+    for error in unknown:
+        reports.append(unexpected_report("processing", None, exception_chain(error)))
+    if all(report == reports[0] for report in reports):
+        return reports[0]
+    from aind_diagnostics import Diagnostic, DiagnosticReport
+
+    diagnostics = {item["id"]: Diagnostic.model_validate(item) for report in reports for item in report["diagnostics"]}
+    # Keep producer summaries too: legacy reports may contain only a summary.
+    return DiagnosticReport(
+        diagnostics=tuple(diagnostics.values()),
+        summary="\n\n".join(dict.fromkeys(report["summary"] for report in reports if report["summary"])),
+        facts={"exception_reports": [report["facts"] for report in reports]},
+    ).to_dict()
 
 
 def safe_text(text: str) -> str:
@@ -50,19 +86,14 @@ def diagnostic_path(stage: str, unit: str | None = None) -> Path:
 
 
 def exception_chain(exc: BaseException) -> list[dict[str, str]]:
-    """Keep explicit causes and unsuppressed implicit context."""
+    """Keep group members, explicit causes and unsuppressed implicit context."""
     chain = []
     seen = set()
-    current: BaseException | None = exc
-    while current is not None and id(current) not in seen:
-        seen.add(id(current))
-        chain.append(
-            {
-                "type": type(current).__name__,
-                "message": safe_text(str(current)),
-            }
-        )
-        current = current.__cause__ or (None if current.__suppress_context__ else current.__context__)
+    for branch in _exception_branches(exc):
+        for current in branch:
+            if id(current) not in seen:
+                seen.add(id(current))
+                chain.append({"type": type(current).__name__, "message": safe_text(str(current))})
     return chain
 
 
@@ -101,7 +132,11 @@ def save_failure(
     if report is not None:
         failure["error"] = report["summary"]
     else:
-        report = unexpected_report(stage, unit, chain)
+        leaves = [
+            {"type": type(branch[-1]).__name__, "message": safe_text(str(branch[-1]))}
+            for branch in _exception_branches(exc)
+        ]
+        report = unexpected_report(stage, unit, chain, causes=leaves or None)
     failure["diagnostic_summary"] = {k: v for k, v in report.items() if k != "diagnostics"}
     failure["diagnostic_report_file"] = (folder / "report.json").as_posix()
     # Large domain facts stay in the full report; the header must fit readers'
@@ -155,11 +190,17 @@ def print_failure(exc: BaseException) -> None:
     print(safe_text(buffer.getvalue()), file=sys.stderr, end="")
 
 
-def unexpected_report(stage: str, unit: str | None, chain: list[dict[str, str]]) -> dict[str, Any]:
+def unexpected_report(
+    stage: str,
+    unit: str | None,
+    chain: list[dict[str, str]],
+    *,
+    causes: list[dict[str, str]] | None = None,
+) -> dict[str, Any]:
     """Retain the underlying exception without assigning blame to input or code."""
     from aind_diagnostics import Diagnostic, DiagnosticReport
 
-    cause = chain[-1]
+    causes = causes or [chain[-1]]
     message = f"An unexpected error stopped the {stage} stage."
     action = (
         "Inspect the full traceback. If you need help, include this report and "
@@ -169,10 +210,15 @@ def unexpected_report(stage: str, unit: str | None, chain: list[dict[str, str]])
         code="execution.unexpected_exception",
         message=message,
         expected="The processing stage completes without an unhandled exception.",
-        observed={"exception_type": cause["type"], "detail": cause["message"]},
+        observed={
+            "exception_type": causes[0]["type"],
+            "detail": causes[0]["message"],
+            "underlying_errors": [{"type": cause["type"], "message": cause["message"]} for cause in causes],
+        },
         next_step=action,
         subject={"stage": stage, "unit": unit},
         outcome="unknown",
     )
-    summary = f"{message}\nUnderlying error: {cause['type']}: {cause['message']}\nNext step: {action}"
+    details = "\n".join(f"Underlying error: {cause['type']}: {cause['message']}" for cause in causes)
+    summary = f"{message}\n{details}\nNext step: {action}"
     return DiagnosticReport(diagnostics=(diagnostic,), summary=safe_text(summary)[:12000]).to_dict()
