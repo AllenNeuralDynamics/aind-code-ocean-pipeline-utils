@@ -25,6 +25,11 @@ diagnostics = [
     "aind-diagnostics>=0.2.0",
     "rich>=13",
 ]
+logging = [
+    "aind-diagnostics>=0.2.0",
+    "python-json-logger>=3.1.0",
+    "rich>=13",
+]
 
 [project.urls]
 Repository = "https://github.com/AllenNeuralDynamics/aind-code-ocean-pipeline-utils/"
@@ -45,6 +50,7 @@ dev = [
     "jsonschema>=4",
     "commitizen>=4.13.10",
     "aind-diagnostics>=0.2.0",
+    "python-json-logger>=3.1.0",
 ]
 jupyter = [{ include-group = "dev" }, "ipykernel", "pip"]
 

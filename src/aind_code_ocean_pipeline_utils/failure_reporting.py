@@ -161,7 +161,10 @@ def unexpected_report(stage: str, unit: str | None, chain: list[dict[str, str]])
 
     cause = chain[-1]
     message = f"An unexpected error stopped the {stage} stage."
-    action = "Open the worker's traceback and share its link with the pipeline maintainers."
+    action = (
+        "Inspect the full traceback. If you need help, include this report and "
+        "the computation link in your project's issue tracker."
+    )
     diagnostic = Diagnostic(
         code="execution.unexpected_exception",
         message=message,
