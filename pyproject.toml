@@ -22,7 +22,7 @@ dependencies = [
 rich = ["rich>=13"]
 metadata = ["aind-data-schema>=2.7,<3"]
 diagnostics = [
-    "aind-diagnostics>=0.2.0",
+    "aind-diagnostics>=0.3.0",
     "rich>=13",
 ]
 logging = [
@@ -49,7 +49,7 @@ dev = [
     "aind-data-schema>=2.7,<3",
     "jsonschema>=4",
     "commitizen>=4.13.10",
-    "aind-diagnostics>=0.2.0",
+    "aind-diagnostics>=0.3.0",
     "python-json-logger>=3.1.0",
 ]
 jupyter = [{ include-group = "dev" }, "ipykernel", "pip"]

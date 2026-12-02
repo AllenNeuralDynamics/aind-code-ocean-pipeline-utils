@@ -35,7 +35,7 @@ def _exception_branches(exc: BaseException) -> Iterator[list[BaseException]]:
 
 def exception_report(exc: BaseException) -> dict[str, Any] | None:
     """Retain structured diagnoses from every concurrent failure, including unknown siblings."""
-    from aind_diagnostics import validate_report
+    from aind_diagnostics import DiagnosticReport, file_diagnostic, validate_report
 
     reports = []
     unknown = []
@@ -52,14 +52,19 @@ def exception_report(exc: BaseException) -> dict[str, Any] | None:
             except (ValueError, TypeError, KeyError, RecursionError):
                 pass
         else:
-            unknown.append(branch[-1])
+            error = branch[-1]
+            diagnostic = file_diagnostic(error) if isinstance(error, Exception) else None
+            if diagnostic is not None:
+                reports.append(DiagnosticReport(diagnostics=(diagnostic,)).to_dict())
+            else:
+                unknown.append(error)
     if not reports:
         return None
     for error in unknown:
         reports.append(unexpected_report("processing", None, exception_chain(error)))
     if all(report == reports[0] for report in reports):
         return reports[0]
-    from aind_diagnostics import Diagnostic, DiagnosticReport
+    from aind_diagnostics import Diagnostic
 
     diagnostics = {item["id"]: Diagnostic.model_validate(item) for report in reports for item in report["diagnostics"]}
     # Keep producer summaries too: legacy reports may contain only a summary.
