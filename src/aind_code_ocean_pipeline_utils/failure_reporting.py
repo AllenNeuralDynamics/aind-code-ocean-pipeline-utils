@@ -14,6 +14,27 @@ from urllib.parse import quote
 from .io import atomic_json_write, atomic_write_text
 
 
+def _error_context(branch: list[BaseException]) -> list[dict[str, Any]]:
+    """Retain declared scopes as evidence without treating them as failing paths."""
+    from aind_diagnostics import safe_value
+
+    contexts = []
+    for error in branch:
+        annotations = getattr(error, "diagnostic_context", ())
+        if not isinstance(annotations, (tuple, list)):
+            continue
+        for context in annotations:
+            if not isinstance(context, dict):
+                continue
+            try:
+                copied = json.loads(json.dumps(safe_value(context)))
+            except (TypeError, ValueError, RecursionError):
+                continue
+            if copied not in contexts:
+                contexts.append(copied)
+    return contexts
+
+
 def _exception_branches(exc: BaseException) -> Iterator[list[BaseException]]:
     """Visit every group branch, honoring explicit causes and context suppression."""
     pending: list[tuple[BaseException, list[BaseException]]] = [(exc, [])]
@@ -55,6 +76,8 @@ def exception_report(exc: BaseException, *, classify_files: bool = True) -> dict
             error = branch[-1]
             diagnostic = file_diagnostic(error) if classify_files and isinstance(error, Exception) else None
             if diagnostic is not None:
+                if contexts := _error_context(branch):
+                    diagnostic = diagnostic.updated(observed={**diagnostic.observed, "context": contexts})
                 reports.append(DiagnosticReport(diagnostics=(diagnostic,)).to_dict())
             else:
                 unknown.append(error)
@@ -142,11 +165,16 @@ def save_failure(
             for branch in _exception_branches(exc)
         ]
         report = unexpected_report(stage, unit, chain, causes=leaves or None)
+    contexts = _error_context([error for branch in _exception_branches(exc) for error in branch])
+    if contexts:
+        failure["context"] = contexts
     failure["diagnostic_summary"] = {k: v for k, v in report.items() if k != "diagnostics"}
     failure["diagnostic_report_file"] = (folder / "report.json").as_posix()
     # Large domain facts stay in the full report; the header must fit readers'
     # fixed 64 KiB budget even after JSON escaping and multibyte encoding.
     if len(json.dumps(failure, indent=2, sort_keys=True).encode()) > 60 * 1024:
+        if failure.pop("context", None) is not None:
+            failure["context_omitted"] = True
         failure["diagnostic_summary"]["facts"] = {}
         failure["error"] = safe_text(str(failure["error"]))[:1000]
         failure["causes"] = [{"type": chain[-1]["type"][:100], "message": chain[-1]["message"][:1000]}]
