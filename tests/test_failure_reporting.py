@@ -5,6 +5,7 @@ from aind_diagnostics import Diagnostic, DiagnosticError, DiagnosticReport
 
 from aind_code_ocean_pipeline_utils.failure_reporting import (
     diagnostic_path,
+    exception_chain,
     exception_report,
     print_failure,
     save_failure,
@@ -102,3 +103,60 @@ def test_escaped_unicode_also_fits_header_budget(tmp_path):
     assert (folder / "failure.json").stat().st_size < 65536
     assert json.loads((folder / "report.json").read_text())["summary"] == original.summary
     assert saved["diagnostic_summary"]["summary"]
+
+
+def test_nested_group_exposes_every_underlying_error_and_redacts(tmp_path):
+    exc = ExceptionGroup(
+        "concurrent tasks",
+        [
+            FileNotFoundError(2, "No such file", "/data/histology/processing.json"),
+            ExceptionGroup("nested", [PermissionError("https://host/file?token=secret")]),
+        ],
+    )
+    saved = save_failure(exc, tmp_path, "histology")
+    summary = saved["diagnostic_summary"]["summary"]
+    assert "FileNotFoundError" in summary and "/data/histology/processing.json" in summary
+    assert "PermissionError" in summary
+    assert "secret" not in json.dumps(saved)
+    full = json.loads((tmp_path / saved["diagnostic_report_file"]).read_text())
+    assert len(full["diagnostics"][0]["observed"]["underlying_errors"]) == 2
+
+
+def test_group_preserves_structured_reports_and_unknown_siblings(tmp_path):
+    first = report(facts={"rows": 4})
+    second = report(summary="Another input is missing.", facts={"rows": 8})
+    exc = ExceptionGroup(
+        "tasks",
+        [
+            DiagnosticError(first),
+            ExceptionGroup("nested", [DiagnosticError(second), ValueError("unrecognized format")]),
+        ],
+    )
+    saved = save_failure(exc, tmp_path, "histology")
+    summary = saved["diagnostic_summary"]["summary"]
+    assert first.summary in summary and second.summary in summary
+    assert "ValueError: unrecognized format" in summary
+    full = json.loads((tmp_path / saved["diagnostic_report_file"]).read_text())
+    assert {d["code"] for d in full["diagnostics"]} == {"test.missing", "execution.unexpected_exception"}
+    assert {f["rows"] for f in full["facts"]["exception_reports"] if "rows" in f} == {4, 8}
+
+
+def test_single_structured_group_member_retains_original_report(tmp_path):
+    original = report(facts={"rows": 36})
+    exc = ExceptionGroup("asyncio tasks", [DiagnosticError(original)])
+    saved = save_failure(exc, tmp_path, "histology")
+    assert exception_report(exc) == original.to_dict()
+    assert saved["diagnostic_summary"]["facts"] == {"rows": 36}
+
+
+def test_group_honors_suppressed_context_and_cyclic_causes(tmp_path):
+    hidden = ValueError("hidden context")
+    leaf = FileNotFoundError("missing processing.json")
+    leaf.__context__ = hidden
+    leaf.__suppress_context__ = True
+    exc = ExceptionGroup("tasks", [leaf])
+    assert "hidden context" not in json.dumps(exception_chain(exc))
+    cyclic = RuntimeError("cycle")
+    cyclic.__cause__ = cyclic
+    saved = save_failure(cyclic, tmp_path, "test")
+    assert "cycle" in saved["diagnostic_summary"]["summary"]
