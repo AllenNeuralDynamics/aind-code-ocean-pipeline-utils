@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from aind_diagnostics import Diagnostic, DiagnosticError, DiagnosticReport
+from aind_diagnostics import Diagnostic, DiagnosticError, DiagnosticReport, error_context
 
 from aind_code_ocean_pipeline_utils.failure_reporting import (
     diagnostic_path,
@@ -131,6 +131,32 @@ def test_boundary_does_not_label_output_failure_as_missing_input(tmp_path):
     assert diagnostic["code"] == "files.missing"
     assert diagnostic["outcome"] == "unknown"
     assert "producer" not in diagnostic["next_step"]
+
+
+def test_context_is_retained_without_relabeling_a_different_failing_path(tmp_path):
+    try:
+        with error_context(path="/data/metadata.json", role="metadata reader"):
+            raise PermissionError(13, "output denied", "/results/cache.npy")
+    except PermissionError as exc:
+        saved = save_failure(exc, tmp_path, "histology")
+    report = json.loads((tmp_path / saved["diagnostic_report_file"]).read_text())
+    diagnosis = report["diagnostics"][0]
+    assert diagnosis["subject"]["path"] == "/results/cache.npy"
+    assert diagnosis["observed"]["context"] == [{"path": "/data/metadata.json", "role": "metadata reader"}]
+    assert "operation" not in diagnosis["observed"]
+    assert saved["context"] == diagnosis["observed"]["context"]
+
+
+def test_context_preserves_producer_report_and_header_budget(tmp_path):
+    original = report(facts={"exception_context": "producer fact"})
+    try:
+        with error_context(path="a.json", detail="x" * 100000):
+            raise DiagnosticError(original)
+    except DiagnosticError as exc:
+        saved = save_failure(exc, tmp_path, "test")
+    assert saved["context_omitted"] is True
+    assert (tmp_path / diagnostic_path("test") / "failure.json").stat().st_size < 65536
+    assert json.loads((tmp_path / saved["diagnostic_report_file"]).read_text()) == original.to_dict()
 
 
 def test_group_preserves_structured_reports_and_unknown_siblings(tmp_path):
