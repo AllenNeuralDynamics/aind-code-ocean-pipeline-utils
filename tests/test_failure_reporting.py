@@ -119,7 +119,18 @@ def test_nested_group_exposes_every_underlying_error_and_redacts(tmp_path):
     assert "PermissionError" in summary
     assert "secret" not in json.dumps(saved)
     full = json.loads((tmp_path / saved["diagnostic_report_file"]).read_text())
-    assert len(full["diagnostics"][0]["observed"]["underlying_errors"]) == 2
+    assert {d["code"] for d in full["diagnostics"]} == {"files.missing", "files.permission_denied"}
+    assert all(d["outcome"] == "unknown" for d in full["diagnostics"])
+
+
+def test_boundary_does_not_label_output_failure_as_missing_input(tmp_path):
+    exc = FileNotFoundError(2, "missing output directory", "/results/probe/output.npy")
+    saved = save_failure(exc, tmp_path, "ephys")
+    report = json.loads((tmp_path / saved["diagnostic_report_file"]).read_text())
+    diagnostic = report["diagnostics"][0]
+    assert diagnostic["code"] == "files.missing"
+    assert diagnostic["outcome"] == "unknown"
+    assert "producer" not in diagnostic["next_step"]
 
 
 def test_group_preserves_structured_reports_and_unknown_siblings(tmp_path):
