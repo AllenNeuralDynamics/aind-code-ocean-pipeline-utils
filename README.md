@@ -15,7 +15,7 @@ progress bars, and context lost across thread pools.
 
 ## Installation
 
-The core is stdlib-only; two extras add dependencies.
+The core is stdlib-only; extras add optional dependencies.
 
 ```bash
 pip install aind-code-ocean-pipeline-utils
@@ -246,6 +246,85 @@ worker. `submit_with_context(pool, fn, *args)` copies the caller's context for
 each submit; one shared copy would raise `RuntimeError` once two threads ran it.
 
 ## Seeing what happened
+
+### Console logs and structured events
+
+Use `uv add 'aind-code-ocean-pipeline-utils[logging]'` when an application needs
+readable console output and a machine-readable event log. The extra uses Rich
+for the console and python-json-logger for JSON formatting; the core package
+still has no runtime dependencies. Importing the helpers does not configure
+logging or require the extra until they are called.
+
+Configure logging once in the application's entry point. Libraries should use
+`logging.getLogger(__name__)` and leave handler configuration to that application.
+Each console message identifies its logger and source line. The `level` argument
+controls both outputs: `INFO` shows milestones, `DEBUG` includes internal details,
+and `WARNING` or `ERROR` suppresses routine progress. The application can pass its
+`LOG_LEVEL` environment setting to this argument. A final user-facing outcome or
+diagnostic report should be printed separately after logging and traceback output,
+so lowering verbosity does not hide the run's result.
+
+```python
+import logging
+import os
+from pathlib import Path
+
+from aind_code_ocean_pipeline_utils.log_config import configure_logging, logging_context
+
+console = configure_logging(
+    level=os.environ.get("LOG_LEVEL", "INFO"),
+    events_path=Path("/results/diagnostics/ephys/unit-session__ProbeA/events.jsonl"),
+    context={"stage": "ephys", "unit": "session__ProbeA"},
+    replace_console=True,  # the application owns its console configuration
+)
+logger = logging.getLogger(__name__)
+logger.info("Loaded recording", extra={"event": "recording.loaded", "sample_count": 30000})
+with logging_context(mouse_id="858398"):
+    process_recording()
+```
+
+The caller chooses the event path. Every fan-out worker must supply its own
+namespace; this helper does not infer pipeline layout or write to `/results`
+without an explicit path. A file-open failure warns on the console and allows
+processing to continue. Reconfiguring closes and replaces this helper's handlers
+without truncating earlier events. Existing file handlers remain installed.
+
+Each line of `events.jsonl` is a JSON object with `schema_version: "1.0.0"`,
+a UTC `timestamp`, `severity`, `logger`, `module`, `source_path`, `source_line`,
+`function`, `event` and `message`. Additional fields passed through `extra` retain
+their JSON structure. A caller-supplied event name identifies a lifecycle event;
+otherwise `event` is `"log"`. Exceptions include their cause chain as `exception`,
+without local variables. URL query strings are redacted in messages, extra fields
+and exceptions; callers must omit secrets in other forms.
+
+A caller can label an event with `extra={"category": "data_warning"}` or another
+meaningful category. The label appears in the console and JSON; the logging
+runtime does not guess whether a warning concerns input data or execution.
+
+Correlation fields are `stage`, `unit`, `mouse_id`, `run_id`, `computation_id` and
+`capsule_id`. Code Ocean supplies the last two through its environment; callers
+can provide context outside Code Ocean as well. Process-wide context applies to
+worker threads. `logging_context` adds scoped overrides for async tasks; use
+`submit_with_context` to carry those overrides into a thread pool.
+
+These are operational events, separate from the failed expectations carried by
+`aind-diagnostics` reports. Keep the report and final explanation as the source
+for what the user should fix. Use the event log to reconstruct where and when
+processing reached each step.
+
+The returned Console must also be passed to any Rich Progress or Live display;
+the existing `build_progress` helper discovers it automatically.
+
+If the CLI is parsed after initial logging setup, `set_log_level(level)` applies
+the chosen verbosity without reopening files or changing third-party handlers.
+
+Before deleting intermediate worker assets, an aggregator can preserve their
+structured history with `collect_event_logs(source_roots, destination)`. Pass
+the diagnostic directories from explicitly selected stage inputs, followed by
+a separate writable diagnostic directory. The helper copies `events*.jsonl`
+while preserving relative stage/unit paths. Missing directories support older
+workers, identical files are deduplicated, and conflicting versions receive
+content-hash suffixes so both survive. IO failures warn without failing the job.
 
 ### Logging under progress bars
 
